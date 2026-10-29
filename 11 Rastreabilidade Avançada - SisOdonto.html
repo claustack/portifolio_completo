@@ -122,6 +122,19 @@
         .modal-footer { margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px; }
         .hidden { display: none !important; }
 
+
+        .barra-seguranca { background: #fff; border-bottom: 1px solid var(--gray-200); padding: 8px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; font-size: .8rem; color: var(--gray-800); }
+        .barra-seguranca .st { display: inline-flex; align-items: center; gap: 5px; }
+        .barra-seguranca .st.ok { color: var(--green); font-weight: 600; }
+        .barra-seguranca .st.warn { color: var(--amber); font-weight: 600; }
+        .barra-seguranca .st.err { color: var(--red); font-weight: 700; }
+        .barra-seguranca .acoes { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+        .barra-seguranca .btn { padding: 6px 12px; font-size: .78rem; }
+        #toast-salvo { position: fixed; bottom: 22px; right: 22px; z-index: 3000; padding: 12px 18px; border-radius: 10px; color: #fff; font-weight: 600; font-size: .88rem; box-shadow: var(--shadow); max-width: 380px; opacity: 0; transform: translateY(12px); transition: all .25s; pointer-events: none; }
+        #toast-salvo.show { opacity: 1; transform: translateY(0); }
+        #toast-salvo.ok { background: var(--green); }
+        #toast-salvo.erro { background: var(--red); }
+
         @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
     </style>
 </head>
@@ -133,6 +146,31 @@
             <div>
                 <h1>SisOdonto — Rastreabilidade Avançada</h1>
                 <small>Controle de Dispensação Clínica e Ciclo de Insumos</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="barra-seguranca" id="barra-seguranca">
+        <span class="st ok" id="st-salvo">💾 Carregando...</span>
+        <span class="st" id="st-backup"></span>
+        <span class="st" id="st-arquivo"></span>
+        <div class="acoes">
+            <button type="button" class="btn btn-success" onclick="gerarBackupExcel()" title="Baixa um Excel com TODAS as informações">📤 Backup em Excel</button>
+            <button type="button" class="btn btn-teal" onclick="vincularArquivoAuto()" title="Mantém um arquivo Excel no computador sempre atualizado">📁 Arquivo automático</button>
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('input-restaurar').click()" title="Recuperar dados a partir de um backup em Excel">♻️ Restaurar backup</button>
+            <input type="file" id="input-restaurar" accept=".xlsx" style="display:none;" onchange="restaurarBackup(event)">
+        </div>
+    </div>
+    <div id="toast-salvo"></div>
+
+    <div id="modal-aviso-backup" class="modal-overlay hidden">
+        <div class="modal-box">
+            <h3 style="margin-bottom:8px;">💾 Hora de fazer um backup</h3>
+            <p style="font-size:.88rem;color:var(--gray-800);" id="aviso-backup-texto"></p>
+            <p style="font-size:.78rem;color:var(--gray-600);margin-top:8px;">O arquivo Excel baixado contém movimentações, lotes, produtos e prontuários.</p>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="adiarAvisoBackup()">Lembrar depois</button>
+                <button type="button" class="btn btn-success" onclick="gerarBackupExcel(); document.getElementById('modal-aviso-backup').classList.add('hidden');">Gerar backup agora</button>
             </div>
         </div>
     </div>
@@ -156,7 +194,11 @@
                     <div class="row">
                         <div class="field" style="flex: 2;">
                             <label>Material / Insumo <span class="req">*</span></label>
-                            <input type="text" id="item-nome" placeholder="Digite o nome do material (ex: Lidocaína, Agulha...)" autocomplete="off" oninput="filtrarMateriais(this)" required>
+                            <div class="input-group">
+                                <input type="text" id="item-nome" placeholder="Digite o nome ou bipe o código de barras" autocomplete="off" oninput="filtrarMateriais(this)" onkeydown="teclaMaterial(event)" required>
+                                <button type="button" class="btn btn-icon" title="Gerenciar produtos (cadastrar / importar planilha)" onclick="abrirModalProdutos()">🗂️</button>
+                            </div>
+                            <small id="material-barcode-info" style="font-size:.75rem;color:var(--gray-600);min-height:14px;"></small>
                             <ul id="sugestoes-materiais" class="suggestions-list hidden"></ul>
                         </div>
                     </div>
@@ -329,6 +371,47 @@
         
     </div>
 
+
+    <div id="modal-produtos" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 760px; max-height: 90vh; overflow-y: auto;">
+            <h3 style="margin-bottom: 6px;">🗂️ Catálogo de Produtos</h3>
+            <p style="font-size:.82rem;color:var(--gray-600);margin-bottom:14px;">Vincule o <b>nome</b> ao <b>código de barras</b>. Depois disso, é possível localizar o produto digitando o nome ou bipando o código.</p>
+
+            <div style="background:var(--gray-100);border-radius:8px;padding:12px;margin-bottom:14px;">
+                <div style="font-weight:700;font-size:.85rem;margin-bottom:8px;">➕ Cadastrar produto novo</div>
+                <div class="row" style="margin-bottom:8px;">
+                    <div class="field" style="flex:2;"><label>Nome do produto</label><input type="text" id="prod-novo-nome" placeholder="Ex: LIDOCAINA 2% C/ 50 TUBETES - DFL"></div>
+                    <div class="field"><label>Código de barras</label><input type="text" id="prod-novo-barras" placeholder="Bipe ou digite" onkeydown="if(event.key==='Enter'){event.preventDefault();salvarProdutoNovo();}"></div>
+                </div>
+                <button type="button" class="btn btn-primary" onclick="salvarProdutoNovo()">Salvar produto</button>
+            </div>
+
+            <div style="background:var(--gray-100);border-radius:8px;padding:12px;margin-bottom:14px;">
+                <div style="font-weight:700;font-size:.85rem;margin-bottom:4px;">📥 Importar de planilha externa (Excel / CSV)</div>
+                <p style="font-size:.78rem;color:var(--gray-600);margin-bottom:8px;">A planilha precisa ter uma coluna com o nome do produto e outra com o código de barras (ex.: "Produto" e "Código de Barras"). Produtos já existentes têm o código atualizado; produtos novos são adicionados ao catálogo.</p>
+                <button type="button" class="btn btn-teal" onclick="document.getElementById('input-excel-produtos').click()">Escolher planilha</button>
+                <button type="button" class="btn btn-secondary" onclick="baixarModeloProdutos()">Baixar modelo</button>
+                <input type="file" id="input-excel-produtos" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importarPlanilhaProdutos(event)">
+            </div>
+
+            <div class="row" style="margin-bottom:6px;align-items:center;">
+                <input type="text" id="prod-filtro" class="search-filter-input" placeholder="🔍 Buscar por nome ou código..." oninput="renderizarListaProdutos()" style="flex:1;">
+                <button type="button" class="btn btn-secondary" onclick="exportarCatalogoProdutos()">Exportar catálogo</button>
+            </div>
+            <div style="font-size:.78rem;color:var(--gray-600);margin-bottom:6px;" id="prod-contagem"></div>
+            <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+                <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
+                    <thead><tr style="text-align:left;background:var(--gray-100);"><th style="padding:8px;">Produto</th><th style="padding:8px;">Código de barras</th><th style="padding:8px;"></th></tr></thead>
+                    <tbody id="prod-tbody"></tbody>
+                </table>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="fecharModalProdutos()">Fechar</button>
+            </div>
+        </div>
+    </div>
+
     <div id="modal-lote" class="modal-overlay hidden">
         <div class="modal-box">
             <h3 id="modal-lote-titulo" style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">📦 Novo Lote de Insumo</h3>
@@ -415,6 +498,7 @@
         }
 
         let MATERIAIS_CATALOGO = JSON.parse(localStorage.getItem('sisodonto_catalogo_itens'));
+        let BARRAS_PRODUTOS = JSON.parse(localStorage.getItem('sisodonto_barras_produtos') || '{}');
         let dbLotes = JSON.parse(localStorage.getItem('sisodonto_lotes_v2')) || [];
         let dbDispensacoes = JSON.parse(localStorage.getItem('sisodonto_dispensacoes_v2')) || [];
         let dbPacientes = JSON.parse(localStorage.getItem('sisodonto_pacientes')) || {};
@@ -430,6 +514,240 @@
                     document.getElementById('sugestoes-profissionais').classList.add('hidden');
                 }
             });
+        });
+
+        // ===== SEGURANÇA DOS DADOS: SALVAR COM CONFIRMAÇÃO, BACKUP E ARQUIVO AUTOMÁTICO =====
+        let META = Object.assign({ ultimoBackup: null, desdeBackup: 0, avisoEm: 10 }, JSON.parse(localStorage.getItem('sisodonto_meta') || '{}'));
+        let ultimoSalvoEm = null;
+        let arquivoHandle = null;
+        let arquivoStatus = '';
+        let timerArquivo = null;
+
+        function salvarMeta() {
+            try { localStorage.setItem('sisodonto_meta', JSON.stringify(META)); } catch (e) {}
+        }
+        function horaCurta(d) { return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+        function dataHoraBR(iso) { return iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca'; }
+
+        let toastTimer = null;
+        function mostrarToast(msg, tipo) {
+            const t = document.getElementById('toast-salvo');
+            if (!t) return;
+            t.textContent = msg;
+            t.className = 'show ' + (tipo || 'ok');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { t.className = tipo || 'ok'; }, tipo === 'erro' ? 8000 : 3200);
+        }
+
+        // Grava e CONFERE lendo de volta. Só confirma se realmente gravou.
+        function persistir(chave, valor, msg) {
+            try {
+                const txt = JSON.stringify(valor);
+                localStorage.setItem(chave, txt);
+                if (localStorage.getItem(chave) !== txt) throw new Error('A conferência da gravação falhou');
+                ultimoSalvoEm = new Date();
+                if (msg) mostrarToast('✅ ' + msg, 'ok');
+                atualizarStatusBackup();
+                agendarArquivoAuto();
+                return true;
+            } catch (e) {
+                console.error(e);
+                mostrarToast('❌ NÃO FOI SALVO! Faça um backup agora.', 'erro');
+                alert('⚠️ ATENÇÃO: esta informação NÃO foi salva no computador.\n\nMotivo provável: armazenamento do navegador cheio ou bloqueado (aba anônima?).\nClique em "Backup em Excel" agora para não perder os dados.\n\nDetalhe: ' + e.message);
+                atualizarStatusBackup(true);
+                return false;
+            }
+        }
+
+        function atualizarStatusBackup(erro) {
+            const el = document.getElementById('st-salvo');
+            if (!el) return;
+            if (erro) { el.className = 'st err'; el.textContent = '❌ Falha ao salvar — faça um backup!'; }
+            else {
+                el.className = 'st ok';
+                el.textContent = `💾 Salvo neste computador: ${dbDispensacoes.length} saídas · ${dbLotes.length} lotes` + (ultimoSalvoEm ? ` (última gravação ${horaCurta(ultimoSalvoEm)})` : '');
+            }
+            const b = document.getElementById('st-backup');
+            const pend = META.desdeBackup;
+            b.className = 'st' + (pend >= META.avisoEm ? ' warn' : '');
+            b.textContent = `📤 Último backup: ${dataHoraBR(META.ultimoBackup)}` + (pend > 0 ? ` · ${pend} registro(s) desde então` : '');
+            const a = document.getElementById('st-arquivo');
+            a.className = 'st' + (arquivoStatus.startsWith('⚠️') ? ' warn' : '');
+            a.textContent = arquivoStatus;
+        }
+
+        // ----- Monta o Excel completo (serve para backup, consulta e restauração) -----
+        function montarWorkbook() {
+            const wb = XLSX.utils.book_new();
+            const add = (nome, dados, cols, larguras) => {
+                const ws = XLSX.utils.json_to_sheet(dados, { header: cols });
+                ws['!cols'] = larguras.map(w => ({ wch: w }));
+                XLSX.utils.book_append_sheet(wb, ws, nome);
+            };
+            add('Dispensações', dbDispensacoes.map(d => ({
+                'ID': d.id, 'DATA': d.data, 'MATERIAL': d.material, 'LOTE': d.loteId, 'QUANTIDADE': d.quantidade,
+                'UNIDADE': d.unidade, 'PRONTUÁRIO': String(d.prontuario), 'PACIENTE': d.pacienteNome || '', 'RESPONSÁVEL': d.dispensador
+            })), ['ID','DATA','MATERIAL','LOTE','QUANTIDADE','UNIDADE','PRONTUÁRIO','PACIENTE','RESPONSÁVEL'], [16,12,50,18,12,12,14,30,26]);
+            add('Lotes', dbLotes.map(l => {
+                const ds = dbDispensacoes.filter(d => d.loteId === l.id && d.material === l.material);
+                return { 'MATERIAL': l.material, 'LOTE': l.id, 'STATUS': l.status, 'DATA ABERTURA': l.dataAbertura, 'DATA FECHAMENTO': l.dataFechamento || '',
+                         'UNIDADE': l.unidade, 'TOTAL DE SAÍDAS': ds.length, 'QTD TOTAL DISPENSADA': ds.reduce((a, c) => a + c.quantidade, 0) };
+            }), ['MATERIAL','LOTE','STATUS','DATA ABERTURA','DATA FECHAMENTO','UNIDADE','TOTAL DE SAÍDAS','QTD TOTAL DISPENSADA'], [50,18,12,14,16,14,16,22]);
+            add('Produtos', MATERIAIS_CATALOGO.map(m => ({ 'PRODUTO': m, 'CÓDIGO DE BARRAS': BARRAS_PRODUTOS[m] || '' })),
+                ['PRODUTO','CÓDIGO DE BARRAS'], [60,22]);
+            add('Pacientes', Object.keys(dbPacientes).map(k => ({ 'PRONTUÁRIO': k, 'NOME': dbPacientes[k] })), ['PRONTUÁRIO','NOME'], [16,40]);
+            return wb;
+        }
+
+        function gerarBackupExcel() {
+            try {
+                const n = new Date(), p2 = x => String(x).padStart(2, '0');
+                const nome = `SisOdonto_Backup_${n.getFullYear()}-${p2(n.getMonth()+1)}-${p2(n.getDate())}_${p2(n.getHours())}-${p2(n.getMinutes())}.xlsx`;
+                XLSX.writeFile(montarWorkbook(), nome);
+                META.ultimoBackup = n.toISOString(); META.desdeBackup = 0; META.avisoEm = 10; salvarMeta();
+                atualizarStatusBackup();
+                mostrarToast('✅ Backup gerado: ' + nome + ' (verifique a pasta Downloads)', 'ok');
+            } catch (e) {
+                console.error(e);
+                alert('Não foi possível gerar o backup: ' + e.message);
+            }
+        }
+
+        // ----- Aviso a cada 10 registros -----
+        function registrarMovimentoParaBackup() {
+            META.desdeBackup++; salvarMeta(); atualizarStatusBackup();
+            if (META.desdeBackup >= META.avisoEm) {
+                document.getElementById('aviso-backup-texto').textContent =
+                    `Você registrou ${META.desdeBackup} movimentação(ões) desde o último backup (${dataHoraBR(META.ultimoBackup)}). Gere agora uma cópia de segurança em Excel para não perder nenhuma informação.`;
+                document.getElementById('modal-aviso-backup').classList.remove('hidden');
+            }
+        }
+        function adiarAvisoBackup() {
+            META.avisoEm = META.desdeBackup + 5; salvarMeta(); atualizarStatusBackup();
+            document.getElementById('modal-aviso-backup').classList.add('hidden');
+        }
+
+        // ----- Restaurar a partir do Excel de backup -----
+        function restaurarBackup(event) {
+            const arq = event.target.files[0];
+            if (!arq) return;
+            const leitor = new FileReader();
+            leitor.onload = function(e) {
+                try {
+                    const wb = XLSX.read(e.target.result, { type: 'array' });
+                    if (!wb.Sheets['Dispensações'] || !wb.Sheets['Lotes']) return alert('Este arquivo não parece ser um backup do SisOdonto (faltam as abas "Dispensações" e "Lotes").');
+                    const ler = nome => wb.Sheets[nome] ? XLSX.utils.sheet_to_json(wb.Sheets[nome], { raw: true, defval: '' }) : [];
+                    const t = celulaParaTexto;
+                    const novasDisp = ler('Dispensações').filter(r => t(r['MATERIAL'])).map(r => ({
+                        id: Number(r['ID']) || Date.now() + Math.random(), data: t(r['DATA']), material: t(r['MATERIAL']), loteId: t(r['LOTE']),
+                        quantidade: Number(r['QUANTIDADE']) || 0, unidade: t(r['UNIDADE']), prontuario: t(r['PRONTUÁRIO']),
+                        pacienteNome: t(r['PACIENTE']), dispensador: t(r['RESPONSÁVEL'])
+                    }));
+                    const novosLotes = ler('Lotes').filter(r => t(r['MATERIAL']) && t(r['LOTE'])).map(r => ({
+                        id: t(r['LOTE']), material: t(r['MATERIAL']), status: t(r['STATUS']) || 'ATIVO', dataAbertura: t(r['DATA ABERTURA']),
+                        dataFechamento: t(r['DATA FECHAMENTO']) || null, unidade: t(r['UNIDADE'])
+                    }));
+                    const prods = ler('Produtos').filter(r => t(r['PRODUTO']));
+                    const pacs = ler('Pacientes').filter(r => t(r['PRONTUÁRIO']));
+
+                    if (!confirm(`RESTAURAR BACKUP\n\nO arquivo contém:\n• ${novasDisp.length} saídas\n• ${novosLotes.length} lotes\n• ${prods.length} produtos\n• ${pacs.length} prontuários\n\nDados atuais: ${dbDispensacoes.length} saídas e ${dbLotes.length} lotes.\n\nIsso SUBSTITUI as saídas e lotes atuais. Continuar?`)) return;
+
+                    // cópia de segurança do que existia antes (dentro do próprio navegador)
+                    try { localStorage.setItem('sisodonto_antes_restaurar', JSON.stringify({ quando: new Date().toISOString(), lotes: dbLotes, disp: dbDispensacoes })); } catch (x) {}
+
+                    dbDispensacoes = novasDisp; dbLotes = novosLotes;
+                    prods.forEach(r => {
+                        const nome = t(r['PRODUTO']).toUpperCase();
+                        if (!MATERIAIS_CATALOGO.includes(nome)) MATERIAIS_CATALOGO.push(nome);
+                        const cb = t(r['CÓDIGO DE BARRAS']);
+                        if (cb) BARRAS_PRODUTOS[nome] = cb;
+                    });
+                    pacs.forEach(r => { dbPacientes[t(r['PRONTUÁRIO'])] = t(r['NOME']); });
+
+                    const ok = persistir('sisodonto_dispensacoes_v2', dbDispensacoes, null) &&
+                               persistir('sisodonto_lotes_v2', dbLotes, null) &&
+                               persistir('sisodonto_barras_produtos', BARRAS_PRODUTOS, null) &&
+                               persistir('sisodonto_catalogo_itens', MATERIAIS_CATALOGO, null) &&
+                               persistir('sisodonto_pacientes', dbPacientes, null);
+                    atualizarInterface();
+                    if (ok) mostrarToast(`✅ Backup restaurado e salvo: ${dbDispensacoes.length} saídas, ${dbLotes.length} lotes`, 'ok');
+                } catch (err) {
+                    console.error(err);
+                    alert('Erro ao ler o arquivo de backup.');
+                }
+            };
+            leitor.readAsArrayBuffer(arq);
+            event.target.value = '';
+        }
+
+        // ----- Arquivo Excel no computador, atualizado automaticamente (Chrome / Edge) -----
+        function abrirIDB() {
+            return new Promise((res, rej) => {
+                const rq = indexedDB.open('sisodonto_fs', 1);
+                rq.onupgradeneeded = () => rq.result.createObjectStore('h');
+                rq.onsuccess = () => res(rq.result);
+                rq.onerror = () => rej(rq.error);
+            });
+        }
+        async function idbSet(k, v) { const db = await abrirIDB(); return new Promise((res, rej) => { const tx = db.transaction('h', 'readwrite'); tx.objectStore('h').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+        async function idbGet(k) { const db = await abrirIDB(); return new Promise((res, rej) => { const rq = db.transaction('h').objectStore('h').get(k); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
+
+        async function vincularArquivoAuto() {
+            if (!window.showSaveFilePicker) return alert('Seu navegador não permite gravar arquivo automaticamente.\nUse o Google Chrome ou o Microsoft Edge, ou use o botão "Backup em Excel".');
+            try {
+                if (arquivoHandle) {
+                    // já vinculado: apenas reativa a permissão e grava
+                    if ((await arquivoHandle.requestPermission({ mode: 'readwrite' })) === 'granted') { await gravarArquivoAuto(true); return; }
+                }
+                arquivoHandle = await window.showSaveFilePicker({
+                    suggestedName: 'SisOdonto_Dados_Consulta.xlsx',
+                    types: [{ description: 'Planilha Excel', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }]
+                });
+                await idbSet('handle', arquivoHandle);
+                await gravarArquivoAuto(true);
+            } catch (e) {
+                if (e.name !== 'AbortError') { console.error(e); alert('Não foi possível vincular o arquivo: ' + e.message); }
+            }
+        }
+        function agendarArquivoAuto() {
+            if (!arquivoHandle) return;
+            clearTimeout(timerArquivo);
+            timerArquivo = setTimeout(() => gravarArquivoAuto(false), 600);
+        }
+        async function gravarArquivoAuto(mostrar) {
+            if (!arquivoHandle) return;
+            try {
+                const perm = await arquivoHandle.queryPermission({ mode: 'readwrite' });
+                if (perm !== 'granted') {
+                    arquivoStatus = `⚠️ Arquivo "${arquivoHandle.name}" precisa ser reativado (clique em "Arquivo automático")`;
+                    atualizarStatusBackup();
+                    return;
+                }
+                const buf = XLSX.write(montarWorkbook(), { type: 'array', bookType: 'xlsx' });
+                const w = await arquivoHandle.createWritable();
+                await w.write(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+                await w.close();
+                arquivoStatus = `📄 Arquivo no computador: "${arquivoHandle.name}" atualizado às ${horaCurta(new Date())}`;
+                atualizarStatusBackup();
+                if (mostrar) mostrarToast('✅ Arquivo "' + arquivoHandle.name + '" gravado no computador', 'ok');
+            } catch (e) {
+                console.error(e);
+                arquivoStatus = '⚠️ Falha ao gravar o arquivo automático (talvez esteja aberto no Excel — feche-o)';
+                atualizarStatusBackup();
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            // pede ao navegador para NÃO apagar os dados automaticamente
+            try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+            try {
+                if (window.showSaveFilePicker) {
+                    arquivoHandle = (await idbGet('handle')) || null;
+                    if (arquivoHandle) await gravarArquivoAuto(false);
+                    else arquivoStatus = '📁 Arquivo automático ainda não configurado';
+                } else arquivoStatus = '';
+            } catch (e) { arquivoStatus = ''; }
+            atualizarStatusBackup();
         });
 
         // RECOLHER / EXPANDIR CARDS
@@ -580,7 +898,7 @@
                         }
                     });
 
-                    localStorage.setItem('sisodonto_pacientes', JSON.stringify(dbPacientes));
+                    persistir('sisodonto_pacientes', dbPacientes, 'Prontuários importados e salvos');
                     alert(`Sucesso! Foram importados/atualizados ${cadastrados} prontuários.`);
                     buscarPacientePorProntuario(document.getElementById('paciente-prontuario').value);
                     
@@ -615,25 +933,212 @@
             return { texto: `✅ ${diasRestantes} dias restantes`, classe: "pao-ok" };
         }
 
+        // ===== CATÁLOGO DE PRODUTOS + CÓDIGO DE BARRAS =====
+        function normBarras(v) {
+            return String(v == null ? '' : v).replace(/\D/g, '').replace(/^0+/, '');
+        }
+        function salvarCatalogoProdutos() {
+            persistir('sisodonto_barras_produtos', BARRAS_PRODUTOS, null);
+            persistir('sisodonto_catalogo_itens', MATERIAIS_CATALOGO, 'Catálogo de produtos salvo');
+        }
+        function produtoPorBarras(codigo) {
+            const n = normBarras(codigo);
+            if (!n) return null;
+            return MATERIAIS_CATALOGO.find(m => BARRAS_PRODUTOS[m] && normBarras(BARRAS_PRODUTOS[m]) === n) || null;
+        }
+        function selecionarMaterial(nome) {
+            const input = document.getElementById('item-nome');
+            input.value = nome;
+            document.getElementById('sugestoes-materiais').classList.add('hidden');
+            const cb = BARRAS_PRODUTOS[nome];
+            document.getElementById('material-barcode-info').textContent = cb ? ('Código de barras: ' + cb) : '';
+            carregarLotesDoMaterial(nome);
+        }
+        // Leitor de código de barras "digita" o código e envia Enter
+        function teclaMaterial(e) {
+            if (e.key !== 'Enter') return;
+            const achado = produtoPorBarras(e.target.value);
+            if (achado) { e.preventDefault(); selecionarMaterial(achado); }
+        }
+
+        function abrirModalProdutos() {
+            document.getElementById('modal-produtos').classList.remove('hidden');
+            renderizarListaProdutos();
+        }
+        function fecharModalProdutos() {
+            document.getElementById('modal-produtos').classList.add('hidden');
+        }
+        function renderizarListaProdutos() {
+            const termo = document.getElementById('prod-filtro').value.trim().toUpperCase();
+            const termoNum = normBarras(termo);
+            const tbody = document.getElementById('prod-tbody');
+            tbody.innerHTML = '';
+            const lista = MATERIAIS_CATALOGO.slice().sort((a, b) => a.localeCompare(b, 'pt-BR'))
+                .filter(m => !termo || m.toUpperCase().includes(termo) || (termoNum && BARRAS_PRODUTOS[m] && normBarras(BARRAS_PRODUTOS[m]).includes(termoNum)));
+            const semCodigo = MATERIAIS_CATALOGO.filter(m => !BARRAS_PRODUTOS[m]).length;
+            document.getElementById('prod-contagem').textContent = `${MATERIAIS_CATALOGO.length} produtos no catálogo · ${semCodigo} sem código de barras` + (termo ? ` · ${lista.length} encontrados` : '');
+            lista.slice(0, 200).forEach(m => {
+                const tr = document.createElement('tr');
+                tr.style.borderTop = '1px solid var(--gray-100)';
+                const td1 = document.createElement('td'); td1.style.padding = '6px 8px'; td1.textContent = m;
+                const td2 = document.createElement('td'); td2.style.padding = '6px 8px';
+                const inp = document.createElement('input');
+                inp.type = 'text'; inp.value = BARRAS_PRODUTOS[m] || ''; inp.placeholder = '—';
+                inp.style.cssText = 'width:100%;padding:5px 8px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:.8rem;';
+                inp.onchange = () => atualizarBarrasProduto(m, inp);
+                td2.appendChild(inp);
+                const td3 = document.createElement('td'); td3.style.padding = '6px 8px'; td3.style.whiteSpace = 'nowrap';
+                const del = document.createElement('button');
+                del.type = 'button'; del.className = 'btn btn-danger'; del.textContent = '🗑';
+                del.title = 'Remover do catálogo';
+                del.onclick = () => removerProduto(m);
+                td3.appendChild(del);
+                tr.append(td1, td2, td3);
+                tbody.appendChild(tr);
+            });
+            if (lista.length > 200) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `<td colspan="3" style="padding:8px;color:var(--gray-600);">Mostrando 200 de ${lista.length}. Use a busca para refinar.</td>`;
+                tbody.appendChild(tr);
+            }
+        }
+        function atualizarBarrasProduto(nome, inp) {
+            const novo = inp.value.trim();
+            if (novo) {
+                const dono = produtoPorBarras(novo);
+                if (dono && dono !== nome) {
+                    alert(`Este código já está vinculado a:\n${dono}`);
+                    inp.value = BARRAS_PRODUTOS[nome] || '';
+                    return;
+                }
+                BARRAS_PRODUTOS[nome] = novo;
+            } else {
+                delete BARRAS_PRODUTOS[nome];
+            }
+            salvarCatalogoProdutos();
+            renderizarListaProdutos();
+        }
+        function removerProduto(nome) {
+            const emUso = dbLotes.some(l => l.material === nome) || dbDispensacoes.some(d => d.material === nome);
+            const aviso = emUso ? '\n\nATENÇÃO: há lotes/saídas registrados com este produto. Eles continuarão no histórico.' : '';
+            if (!confirm(`Remover "${nome}" do catálogo?${aviso}`)) return;
+            MATERIAIS_CATALOGO = MATERIAIS_CATALOGO.filter(m => m !== nome);
+            delete BARRAS_PRODUTOS[nome];
+            salvarCatalogoProdutos();
+            renderizarListaProdutos();
+        }
+        function salvarProdutoNovo() {
+            const nome = document.getElementById('prod-novo-nome').value.trim().toUpperCase();
+            const barras = document.getElementById('prod-novo-barras').value.trim();
+            if (!nome) return alert('Informe o nome do produto.');
+            if (barras) {
+                const dono = produtoPorBarras(barras);
+                if (dono && dono !== nome) return alert(`Este código de barras já está vinculado a:\n${dono}`);
+            }
+            const jaExiste = MATERIAIS_CATALOGO.includes(nome);
+            if (!jaExiste) MATERIAIS_CATALOGO.push(nome);
+            if (barras) BARRAS_PRODUTOS[nome] = barras;
+            salvarCatalogoProdutos();
+            document.getElementById('prod-novo-nome').value = '';
+            document.getElementById('prod-novo-barras').value = '';
+            renderizarListaProdutos();
+            if (jaExiste) alert('Produto já existia: o código de barras foi atualizado.');
+        }
+
+        function celulaParaTexto(v) {
+            if (v == null) return '';
+            if (typeof v === 'number') return Number.isInteger(v) ? v.toLocaleString('fullwide', { useGrouping: false }) : String(v);
+            return String(v).trim();
+        }
+        function importarPlanilhaProdutos(event) {
+            const arquivo = event.target.files[0];
+            if (!arquivo) return;
+            const leitor = new FileReader();
+            leitor.onload = function(e) {
+                try {
+                    const wb = XLSX.read(e.target.result, { type: 'array' });
+                    const linhas = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { raw: true, defval: '' });
+                    if (linhas.length === 0) return alert('A planilha está vazia.');
+
+                    const chaves = Object.keys(linhas[0]);
+                    const norm = c => String(c).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    let kBarras = chaves.find(c => /barra|ean|gtin|bar code|barcode/.test(norm(c)));
+                    let kNome = chaves.find(c => /produto|nome|descri|item|material/.test(norm(c)) && c !== kBarras);
+                    if (!kNome) kNome = chaves[0];
+                    if (!kBarras) kBarras = chaves.find(c => c !== kNome) || chaves[1];
+                    if (!kNome || !kBarras) return alert('Não encontrei as colunas de nome e código de barras.');
+
+                    let novos = 0, atualizados = 0, conflitos = [], ignorados = 0;
+                    linhas.forEach(l => {
+                        const nome = celulaParaTexto(l[kNome]).toUpperCase();
+                        const barras = celulaParaTexto(l[kBarras]);
+                        if (!nome) { ignorados++; return; }
+                        if (barras) {
+                            const dono = produtoPorBarras(barras);
+                            if (dono && dono !== nome) { conflitos.push(`${nome}  →  código já usado por ${dono}`); return; }
+                        }
+                        if (!MATERIAIS_CATALOGO.includes(nome)) { MATERIAIS_CATALOGO.push(nome); novos++; }
+                        else if (barras && BARRAS_PRODUTOS[nome] !== barras) atualizados++;
+                        if (barras) BARRAS_PRODUTOS[nome] = barras;
+                    });
+                    salvarCatalogoProdutos();
+                    renderizarListaProdutos();
+                    let msg = `Importação concluída!\n\nColunas usadas: "${kNome}" (nome) e "${kBarras}" (código)\n✔ ${novos} produtos novos\n✔ ${atualizados} códigos atualizados`;
+                    if (ignorados) msg += `\n⚠ ${ignorados} linhas sem nome ignoradas`;
+                    if (conflitos.length) msg += `\n⚠ ${conflitos.length} conflitos de código (não importados):\n` + conflitos.slice(0, 8).join('\n') + (conflitos.length > 8 ? '\n...' : '');
+                    alert(msg);
+                } catch (erro) {
+                    alert('Erro ao ler a planilha.');
+                    console.error(erro);
+                }
+            };
+            leitor.readAsArrayBuffer(arquivo);
+            event.target.value = '';
+        }
+        function baixarModeloProdutos() {
+            const ws = XLSX.utils.aoa_to_sheet([['Produto', 'Código de Barras'], ['EXEMPLO - LIDOCAINA 2% C/ 50 TUBETES', '7891234567890']]);
+            ws['!cols'] = [{ wch: 50 }, { wch: 22 }];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Produtos');
+            XLSX.writeFile(wb, 'modelo_importacao_produtos.xlsx');
+        }
+        function exportarCatalogoProdutos() {
+            const dados = MATERIAIS_CATALOGO.slice().sort((a, b) => a.localeCompare(b, 'pt-BR'))
+                .map(m => ({ 'Produto': m, 'Código de Barras': BARRAS_PRODUTOS[m] || '' }));
+            const ws = XLSX.utils.json_to_sheet(dados);
+            ws['!cols'] = [{ wch: 60 }, { wch: 22 }];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Catalogo');
+            XLSX.writeFile(wb, 'catalogo_produtos.xlsx');
+        }
+
         function filtrarMateriais(input) {
             const busca = input.value.trim().toUpperCase();
             const lista = document.getElementById('sugestoes-materiais');
             lista.innerHTML = '';
+            document.getElementById('material-barcode-info').textContent = '';
 
             if (!busca) {
                 lista.classList.add('hidden');
                 return;
             }
 
-            const filtrados = MATERIAIS_CATALOGO.filter(m => m.toUpperCase().includes(busca));
-            filtrados.slice(0, 5).forEach(m => {
+            const buscaNum = normBarras(busca);
+            const filtrados = MATERIAIS_CATALOGO.filter(m => {
+                if (m.toUpperCase().includes(busca)) return true;
+                const cb = BARRAS_PRODUTOS[m];
+                return cb && buscaNum && normBarras(cb).includes(buscaNum);
+            });
+            filtrados.slice(0, 8).forEach(m => {
                 const li = document.createElement('li');
                 li.textContent = m;
-                li.onclick = () => {
-                    input.value = m;
-                    lista.classList.add('hidden');
-                    carregarLotesDoMaterial(m);
-                };
+                if (BARRAS_PRODUTOS[m]) {
+                    const sm = document.createElement('small');
+                    sm.style.cssText = 'display:block;color:var(--gray-600);';
+                    sm.textContent = '▮▯▮ ' + BARRAS_PRODUTOS[m];
+                    li.appendChild(sm);
+                }
+                li.onclick = () => selecionarMaterial(m);
                 lista.appendChild(li);
             });
 
@@ -645,7 +1150,7 @@
                     const novoItemFormatado = input.value.trim().toUpperCase();
                     if(!MATERIAIS_CATALOGO.includes(novoItemFormatado)){
                         MATERIAIS_CATALOGO.push(novoItemFormatado);
-                        localStorage.setItem('sisodonto_catalogo_itens', JSON.stringify(MATERIAIS_CATALOGO));
+                        persistir('sisodonto_catalogo_itens', MATERIAIS_CATALOGO, 'Produto adicionado ao catálogo e salvo');
                     }
                     input.value = novoItemFormatado;
                     lista.classList.add('hidden');
@@ -750,7 +1255,7 @@
             if(!lote) return;
             if(confirm(`Deseja realmente remover o lote "${lote.id}" do material "${lote.material}"?`)) {
                 dbLotes.splice(index, 1);
-                localStorage.setItem('sisodonto_lotes_v2', JSON.stringify(dbLotes));
+                persistir('sisodonto_lotes_v2', dbLotes, 'Lote excluído — alteração salva');
                 document.getElementById('item-nome').value = '';
                 document.getElementById('item-lote-select').innerHTML = '<option value="">-- Selecione primeiro o material --</option>';
                 document.getElementById('item-unidade-display').value = "-";
@@ -776,7 +1281,7 @@
                 if(loteId !== originalId) {
                     if(dbLotes.find((l, i) => i !== idx && l.id === loteId && l.material === material)) return alert("Já existe outro lote com essa identificação!");
                     dbDispensacoes = dbDispensacoes.map(d => (d.loteId === originalId && d.material === material) ? { ...d, loteId: loteId, unidade: unidade } : d);
-                    localStorage.setItem('sisodonto_dispensacoes_v2', JSON.stringify(dbDispensacoes));
+                    persistir('sisodonto_dispensacoes_v2', dbDispensacoes, null);
                 }
                 const status = document.getElementById('modal-lote-status').value;
                 let dataFechamento = document.getElementById('modal-lote-fechamento').value;
@@ -786,7 +1291,7 @@
                 dbLotes[idx] = { id: loteId, material: material, dataAbertura: dataAbertura, dataFechamento: dataFechamento, status: status, unidade: unidade };
             }
 
-            localStorage.setItem('sisodonto_lotes_v2', JSON.stringify(dbLotes));
+            persistir('sisodonto_lotes_v2', dbLotes, 'Lote salvo no computador');
             fecharModalLote();
             if(document.getElementById('item-nome').value.toUpperCase() === material) carregarLotesDoMaterial(material);
             atualizarInterface();
@@ -799,7 +1304,7 @@
 
             if(confirm(`Deseja fechar e marcar o lote ${loteId} como ESGOTADO?`)) {
                 dbLotes = dbLotes.map(l => (l.id === loteId && l.material === materialNome) ? { ...l, status: "ESGOTADO", dataFechamento: new Date().toISOString().split('T')[0] } : l);
-                localStorage.setItem('sisodonto_lotes_v2', JSON.stringify(dbLotes));
+                persistir('sisodonto_lotes_v2', dbLotes, 'Lote encerrado — alteração salva');
                 document.getElementById('item-nome').value = '';
                 document.getElementById('item-lote-select').innerHTML = '<option value="">-- Selecione primeiro o material --</option>';
                 document.getElementById('item-unidade-display').value = "-";
@@ -822,7 +1327,10 @@
             if(!loteId) return alert("Por favor, selecione um lote ativo válido.");
 
             dbDispensacoes.unshift({ id: Date.now(), material: material, loteId: loteId, quantidade: qtd, unidade: SampleUnit, prontuario: prontuario, pacienteNome: nomePaciente, dispensador: dispensador, data: dataSaida });
-            localStorage.setItem('sisodonto_dispensacoes_v2', JSON.stringify(dbDispensacoes));
+            if (!persistir('sisodonto_dispensacoes_v2', dbDispensacoes, `Saída registrada e salva (${dbDispensacoes.length} registros no total)`)) {
+                dbDispensacoes.shift();
+                return;
+            }
 
             document.getElementById('paciente-prontuario').value = '';
             document.getElementById('paciente-nome-display').value = '';
@@ -831,12 +1339,13 @@
             
             vincularDadosMonitor(dbLotes.find(l => l.id === loteId && l.material === material));
             atualizarInterface();
+            registrarMovimentoParaBackup();
         }
 
         function deletarDispensacao(id) {
             if(confirm("Deseja realmente estornar esta dispensação?")) {
                 dbDispensacoes = dbDispensacoes.filter(d => d.id !== id);
-                localStorage.setItem('sisodonto_dispensacoes_v2', JSON.stringify(dbDispensacoes));
+                persistir('sisodonto_dispensacoes_v2', dbDispensacoes, 'Estorno registrado — alteração salva');
                 document.getElementById('item-nome').value = '';
                 document.getElementById('item-lote-select').innerHTML = '<option value="">-- Selecione primeiro o material --</option>';
                 document.getElementById('item-unidade-display').value = "-";
