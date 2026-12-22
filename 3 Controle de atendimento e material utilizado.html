@@ -1,3 +1,14 @@
+
+
+
+
+Claus _
+
+
+3_Controle_de_atendimento_e_material_utilizado-v2
+
+Exportar
+
 <!DOCTYPE html>
 <html lang="pt-br">
 <head>
@@ -228,6 +239,44 @@
                 </div>
                 <canvas id="chartRanking" style="max-height:340px"></canvas>
                 <button onclick="exportToExcel()" class="btn btn-primary btn-full" style="margin-top:18px">📥 Exportar Relatório Geral para Excel</button>
+            </div>
+
+            <div class="card card-collapsible" id="collapse-usuarios">
+                <div class="card-collapsible-trigger" onclick="toggleSection('collapse-usuarios'); renderAdminUsuarios();">
+                    <div class="card-header">
+                        <div class="icon-circle" style="background:var(--green-light)">👥</div>
+                        <div>
+                            <h3>Cadastro de Usuários (Residentes)</h3>
+                            <p>Cadastre e gerencie o acesso dos residentes ao sistema</p>
+                        </div>
+                    </div>
+                    <div class="indicator-arrow">▼</div>
+                </div>
+                <div class="card-collapsible-content hidden">
+                    <div class="row" style="align-items: flex-end; margin-top: 15px;">
+                        <div class="field">
+                            <label>Nome de Usuário</label>
+                            <input type="text" id="admin-novo-user" placeholder="Digite o usuário">
+                        </div>
+                        <div class="field">
+                            <label>Senha</label>
+                            <input type="password" id="admin-nova-senha" placeholder="Digite a senha">
+                        </div>
+                        <button type="button" onclick="cadastrarUsuarioAdmin()" class="btn btn-success" style="height: 42px;">➕ Cadastrar Usuário</button>
+                    </div>
+                    <div class="table-wrap" style="margin-top: 15px;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Usuário</th>
+                                    <th>Status</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="body-admin-usuarios"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             <div class="card card-collapsible" id="collapse-materiais">
@@ -659,7 +708,7 @@
 "CERA UTILIDADE CX C/ 5 LAMINAS 225 G - LYSANDA",
 "CERA UTILIDADE NEW WAX U 5 LAMINAS 225 G - TECHNEW",
 "CIMENTO CIRURGICO LIQ. SURGICAL CEMENTE 20 ML - MAQUIRA",
-"CIMENTO CIRÚRGICO PERICEM 1 BASE 90G + 1 ACELERADOR 90G - MAQUIRA",
+"CIMENTO CIRÚRGICO PERICEM 1 BASE 90G + 1 ACELERADOR 90G - MAQUIRA",
 "CIMENTO CIRURGICO PO SURGICAL CEMENTE 50 G - MAQUIRA",
 "CIMENTO DE ZINCO 10 ML - SS WHITE",
 "CIMENTO DE ZINCO LS 10 ML - COLTENE",
@@ -1145,9 +1194,9 @@
 "SILICONE DE CONDENSACAO MATERIAL DE IMPRESSAO LIGHT BODY REFLECTION 120G - VIGODENT",
 "SILICONE DE CONDENSACAO MATERIAL DE IMPRESSAO SPEEDEX LIGHT BODY FLUIDO 120G - COLTENE",
 "SILICONE DE CONDENSAÇÃO PERFIL  PUTTY MENTA  1 KG - VIGODENT",
-"SILICONE DE CONDENSACAO PERFIL 1 DENSO + 1 CATALISADOR + 1 LIGHT BODY -  SPEEDEX  (KIT)",
-"SILICONE DE CONDENSACAO PERFIL 1 DENSO + 1 CATALISADOR + 1 LIGHT BODY -  VIGODENT   (KIT)",
-"SILICONE DE CONDENSACAO REFLECTION 1 DENSO PUTTY + 1 CATALISADOR + 1 LIGHT BODY -  VIGODENT   (KIT)",
+"SILICONE DE CONDENSACAO PERFIL 1 DENSO + 1 CATALISADOR + 1 LIGHT BODY -  SPEEDEX  (KIT)",
+"SILICONE DE CONDENSACAO PERFIL 1 DENSO + 1 CATALISADOR + 1 LIGHT BODY -  VIGODENT   (KIT)",
+"SILICONE DE CONDENSACAO REFLECTION 1 DENSO PUTTY + 1 CATALISADOR + 1 LIGHT BODY -  VIGODENT   (KIT)",
 "SILICONE DE CONDENSAÇÃO REFLECTION PUTTY BLUEBERRY ICE 1 KG - VIGODENT",
 "SILICONE DE CONDENSAÇÃO SPEEDEX DENSO PUTTY 1 KG - COLTENE",
 "SMS 30X30 PCT C/ 100 UN",
@@ -1295,6 +1344,59 @@
         });
     }
 
+    function cadastrarUsuarioAdmin() {
+        const nome = document.getElementById('admin-novo-user').value.trim();
+        const senha = document.getElementById('admin-nova-senha').value.trim();
+        if (!nome || !senha) { alert('Preencha usuário e senha.'); return; }
+        if (nome.toLowerCase() === 'admin') { alert('O usuário admin já existe.'); return; }
+        const existe = db.residentes.find(r => r.nome.toLowerCase() === nome.toLowerCase());
+        if (existe) { alert('Este usuário já está cadastrado.'); return; }
+
+        db.residentes.push({ nome, senha, liberado: true });
+        registrarLog('CADASTRO', `Usuário cadastrado: ${nome}`);
+        document.getElementById('admin-novo-user').value = '';
+        document.getElementById('admin-nova-senha').value = '';
+        renderAdminUsuarios();
+        alert('✅ Usuário cadastrado com sucesso!');
+    }
+
+    function alternarStatusUsuario(idx) {
+        const u = db.residentes[idx];
+        if (!u) return;
+        u.liberado = !u.liberado;
+        registrarLog('ALTERACAO', `Status do usuário ${u.nome} alterado para ${u.liberado ? 'Ativo' : 'Bloqueado'}`);
+        renderAdminUsuarios();
+    }
+
+    function removerUsuarioAdmin(idx) {
+        const u = db.residentes[idx];
+        if (!u) return;
+        if (!confirm(`Remover o usuário "${u.nome}"?`)) return;
+        db.residentes.splice(idx, 1);
+        registrarLog('EXCLUSAO', `Usuário removido: ${u.nome}`);
+        renderAdminUsuarios();
+    }
+
+    function renderAdminUsuarios() {
+        const tbody = document.getElementById('body-admin-usuarios');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        if (!db.residentes || db.residentes.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;">Nenhum usuário cadastrado.</td></tr>';
+            return;
+        }
+        db.residentes.forEach((r, idx) => {
+            tbody.innerHTML += `<tr>
+                <td><strong>${r.nome}</strong></td>
+                <td><span class="badge ${r.liberado ? 'badge-atend' : 'badge-urgencia'}">${r.liberado ? 'Ativo' : 'Bloqueado'}</span></td>
+                <td>
+                    <button type="button" onclick="alternarStatusUsuario(${idx})" class="btn btn-amber btn-sm">${r.liberado ? 'Bloquear' : 'Liberar'}</button>
+                    <button type="button" onclick="removerUsuarioAdmin(${idx})" class="btn btn-danger btn-sm">🗑️ Excluir</button>
+                </td>
+            </tr>`;
+        });
+    }
+
     function salvarLembreteAdmin() {
         const texto = document.getElementById('admin-txt-lembrete').value.trim();
         db.lembreteAdmin = texto;
@@ -1349,7 +1451,7 @@
         iniciarSessao();
         if(userLogado.role==='admin'){
             document.getElementById('admin-menu').classList.remove('hidden');
-            renderAdmin(); renderGrafico(); renderLog(); renderAdminAtendimentos();
+            renderAdmin(); renderGrafico(); renderLog(); renderAdminAtendimentos(); renderAdminUsuarios();
         } else {
             document.getElementById('residente-menu').classList.remove('hidden');
             renderListaProcedimentos(); renderMeusPacientes();
@@ -1690,133 +1792,4 @@
         const container = document.getElementById('edit-procs-container');
         const inputId = "edit-proc-dt-" + Date.now() + Math.floor(Math.random() * 1000);
         let rowStyle = isExtra || nomeProc.startsWith('✨') ? 'background: #e0f7fa; padding: 4px; border-radius:4px;' : '';
-        let labelStyle = isExtra || nomeProc.startsWith('✨') ? 'color:var(--teal); font-weight:600;' : '';
-        let labelExibicao = nomeProc.replace('✨ ', '') + (isExtra || nomeProc.startsWith('✨') ? ' (Extra)' : '');
-
-        container.insertAdjacentHTML('beforeend', `
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; ${rowStyle}">
-                <label style="${labelStyle}"><input type="checkbox" class="edit-proc-cb" data-proc-name="${nomeProc}" ${checked ? 'checked' : ''}> ${labelExibicao}</label>
-                <div style="display:flex; align-items:center;">
-                    <input type="date" class="edit-proc-date" id="${inputId}" value="${dataVal}" style="width:130px;">
-                    <button type="button" class="btn-clone-proc" onclick="clonouInstanciaLinha(this, '${nomeProc}', '${inputId}')">(+)</button>
-                </div>
-            </div>
-        `);
-    }
-
-    function clonouInstanciaLinha(botao, nomeProc, inputOriginalId) {
-        const val = document.getElementById(inputOriginalId).value;
-        clonarLinhaProcedimentoEdicao(nomeProc, val, true, nomeProc.startsWith('✨'));
-    }
-
-    function filtrarMateriaisAutocompleteEdicao(input) {
-        const termo = input.value.toLowerCase();
-        const lista = document.getElementById('edit-sugestoes-materiais');
-        lista.innerHTML = '';
-        if(!termo) { lista.classList.add('hidden'); return; }
-        const filtrados = MATERIAIS_BASE.filter(m => m.toLowerCase().includes(termo));
-        filtrados.forEach(mat => {
-            const li = document.createElement('li'); li.innerText = mat;
-            li.onclick = () => { input.value = mat; lista.classList.add('hidden'); };
-            lista.appendChild(li);
-        });
-        lista.classList.remove('hidden');
-    }
-
-    function adicionarMaterialListaEdicao() {
-        const nome = document.getElementById('edit-busca-material').value.trim();
-        const qtd = parseInt(document.getElementById('edit-qtd-material').value) || 1;
-        if(!nome) return;
-        let existe = materiaisEdicaoLocal.find(m => m.nome.toLowerCase() === nome.toLowerCase());
-        if(existe) existe.qtd += qtd; else materiaisEdicaoLocal.push({ nome, qtd });
-        document.getElementById('edit-busca-material').value = '';
-        renderMateriaisEdicao();
-    }
-
-    function renderMateriaisEdicao() {
-        const c = document.getElementById('edit-container-materials'); c.innerHTML = '';
-        materiaisEdicaoLocal.forEach((m, i) => {
-            c.innerHTML += `<span class="material-tag">${m.nome} (x${m.qtd})<span class="remove-btn" onclick="materiaisEdicaoLocal.splice(${i},1); renderMateriaisEdicao();">×</span></span>`;
-        });
-    }
-
-    function salvarAlteracaoSistema() {
-        const id = document.getElementById('edit-atend-id').value;
-        const idx = db.atendimentos.findIndex(x => x.id === id);
-        if(idx === -1) return;
-
-        const novosProcs = [];
-        document.querySelectorAll('.edit-proc-cb').forEach(cb => {
-            if(cb.checked) {
-                const div = cb.closest('div');
-                novosProcs.push({ nome: cb.dataset.procName, data: div.querySelector('.edit-proc-date').value });
-            }
-        });
-
-        db.atendimentos[idx].paciente = document.getElementById('edit-p-nome').value.trim();
-        db.atendimentos[idx].cpf = document.getElementById('edit-p-cpf').value.trim();
-        db.atendimentos[idx].telefone = document.getElementById('edit-p-tel').value.trim();
-        db.atendimentos[idx].dataInicio = document.getElementById('edit-p-data-ini').value;
-        db.atendimentos[idx].dataFim = document.getElementById('edit-p-data-fim').value;
-        db.atendimentos[idx].tipo = document.getElementById('edit-p-tipo').value;
-        db.atendimentos[idx].status = document.getElementById('edit-p-status').value;
-        db.atendimentos[idx].procedimentos = novosProcs;
-        db.atendimentos[idx].materiais = [...materiaisEdicaoLocal]; // Aloca novos materiais alterados
-
-        registrarLog('SAVE', `Registro editado e atualizado: ${db.atendimentos[idx].paciente}`);
-        fecharModal('admin-edit-modal');
-        alert("✅ DADOS E INSUMOS DO ATENDIMENTO ATUALIZADOS!");
-
-        if(userLogado.role==='admin') { renderAdminAtendimentos(); renderAdmin(); renderGrafico(); } else { renderMeusPacientes(); }
-    }
-
-    function toggleAreaProcedimentoExtraEdicao() { document.getElementById('wrapper-proc-extra-edicao').classList.toggle('hidden'); }
-    function incluirProcedimentoExtraEdicaoLista() {
-        const n = document.getElementById('extra-proc-nome-edicao').value.trim();
-        const d = document.getElementById('extra-proc-data-edicao').value;
-        if(!n || !d) return;
-        clonarLinhaProcedimentoEdicao(`✨ ${n}`, d, true, true);
-        document.getElementById('extra-proc-nome-edicao').value = '';
-        toggleAreaProcedimentoExtraEdicao();
-    }
-
-    /* DASHBOARDS ADMIN GERAIS */
-    function renderAdmin(){
-        document.getElementById('stat-total-atend').innerText = db.atendimentos.length;
-        let t=0; db.atendimentos.forEach(a=>t+=(a.procedimentos||[]).length);
-        document.getElementById('stat-total-proc').innerText = t;
-    }
-    function renderGrafico(){
-        if(myChart) myChart.destroy();
-        const ctx = document.getElementById('chartRanking').getContext('2d');
-        myChart = new Chart(ctx, { type: 'bar', data: { labels: ['Atendimentos Totais'], datasets: [{ label: 'Total', data: [db.atendimentos.length], backgroundColor: '#0d6efd' }] } });
-    }
-    function renderLog(){
-        const tbody = document.getElementById('body-log'); tbody.innerHTML = '';
-        db.logs.slice(0,10).forEach(l=>{ tbody.innerHTML += `<tr><td>${fmtTs(l.ts)}</td><td>${l.usuario}</td><td>${l.acao}</td><td>${l.detalhe}</td><td>${l.device}</td></tr>`; });
-    }
-    
-    function exportToExcel(){
-        let dadosExportacao = [];
-        db.atendimentos.forEach(a => {
-            let listaProcedimentos = a.procedimentos || [];
-            if (listaProcedimentos.length === 0) {
-                dadosExportacao.push({ "DATA": fmtDataBr(a.dataInicio), "RESIDENTE": a.residente, "TIPO": a.tipo, "PROCEDIMENTO": "Nenhum", "PACIENTE": a.paciente, "STATUS": a.status, "ID": a.id });
-            } else {
-                listaProcedimentos.forEach(p => {
-                    dadosExportacao.push({ "DATA": fmtDataBr(p.data || a.dataInicio), "RESIDENTE": a.residente, "TIPO": a.tipo, "PROCEDIMENTO": (p.nome || "").replace('✨ ', ''), "PACIENTE": a.paciente, "STATUS": a.status, "ID": a.id });
-                });
-            }
-        });
-        const ws = XLSX.utils.json_to_sheet(dadosExportacao); 
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "Atendimentos"); 
-        XLSX.writeFile(wb, "Relatorio_Geral_Atendimentos.xlsx");
-    }
-
-    function abrirModal(id){ document.getElementById(id).classList.remove('hidden'); }
-    function fecharModal(id){ document.getElementById(id).classList.add('hidden'); }
-    function fecharModalFora(e, id){ if(e.target.id === id) fecharModal(id); }
-</script>
-</body>
-</html>
+        let labelStyle = isExtra || nomeProc.s
